@@ -1,0 +1,80 @@
+name: reproduce
+
+# The claim in the README is that a specific 184-byte input overflows a
+# 64-byte stack buffer, and that patch.diff fixes it. CI proves both halves
+# on a clean runner, from the committed bytes, with no cached artifacts.
+#
+# THE NEGATIVE CONTROL IS THE POINT. Job 1 FAILS the build if the crash does
+# NOT happen, so a silently-fixed parser can never pass as a demonstration.
+# Job 2 fails if the patch does not apply or does not stop the crash. Either
+# job passing alone proves nothing.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  crash-reproduces:
+    name: unpatched parser must crash under ASan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the unpatched parser with AddressSanitizer
+        run: gcc -g -O1 -fsanitize=address toy_parser.c repro.c -o repro
+
+      - name: Feed it the committed crash input
+        run: |
+          set +e
+          ./repro crash-001.bin > asan.out 2>&1
+          code=$?
+          set -e
+          echo "exit code: $code"
+          cat asan.out
+          if [ "$code" -eq 0 ]; then
+            echo "::error::repro exited 0 - the overflow did NOT reproduce."
+            exit 1
+          fi
+          grep -q "stack-buffer-overflow" asan.out || {
+            echo "::error::non-zero exit but no stack-buffer-overflow in the ASan output."
+            exit 1
+          }
+          grep -q "WRITE of size 105" asan.out || {
+            echo "::error::overflow reproduced but not the documented 105-byte write."
+            exit 1
+          }
+
+  patch-fixes-it:
+    name: patch.diff must apply and stop the crash
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Apply patch.diff
+        run: |
+          git apply --check patch.diff
+          git apply patch.diff
+          git --no-pager diff --stat
+
+      - name: Rebuild with AddressSanitizer
+        run: gcc -g -O1 -fsanitize=address toy_parser.c repro.c -o repro
+
+      - name: Same bytes must now be rejected cleanly
+        run: |
+          ./repro crash-001.bin > asan.out 2>&1
+          cat asan.out
+          if grep -q "AddressSanitizer" asan.out; then
+            echo "::error::ASan still reports an error after the patch."
+            exit 1
+          fi
+
+      - name: Fuzz the patched parser and require no finding
+        run: |
+          gcc -g -O1 -fsanitize=address,undefined toy_parser.c fuzz_main.c -o fuzzer
+          ./fuzzer > fuzz.out 2>&1 || {
+            cat fuzz.out
+            echo "::error::the patched parser still crashes under the fuzzer."
+            exit 1
+          }
+          tail -5 fuzz.out

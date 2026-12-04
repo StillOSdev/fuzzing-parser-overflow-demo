@@ -1,13 +1,14 @@
 --- a/toy_parser.c
 +++ b/toy_parser.c
-@@ parse_record
+@@ -10,7 +10,10 @@
+     if (len < 2) return -1;
      out->type = buf[0];
      uint8_t nlen = buf[1];                 /* attacker-controlled length */
--    memcpy(out->name, buf + 2, nlen);      /* BUG: unchecked */
--    out->name[nlen] = 0;
+-    memcpy(out->name, buf + 2, nlen);      /* BUG: no bound on nlen vs sizeof(out->name) or len */
 +    /* Bound the copy by BOTH the destination buffer and the bytes actually present. */
-+    if ((size_t)nlen + 2 > len) return -1;             /* length runs past the input */
-+    if (nlen >= sizeof(out->name)) return -1;          /* length exceeds the buffer */
++    if ((size_t)nlen + 2 > len) return -1;        /* length runs past the end of the input */
++    if (nlen >= sizeof(out->name)) return -1;     /* length exceeds the destination buffer */
 +    memcpy(out->name, buf + 2, nlen);
-+    out->name[nlen] = 0;
+     out->name[nlen] = 0;
      return 0;
+ }

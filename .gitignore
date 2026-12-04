@@ -1,0 +1,6 @@
+# build artifacts - rebuild them from source, do not ship binaries
+fuzzer
+repro
+find_crash
+*.o
+*.bak
