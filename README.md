@@ -1,5 +1,7 @@
 # Fuzzing a binary parser to a memory-safety crash (CWE-121 / CWE-787)
 
+[![reproduce](https://github.com/StillOSdev/fuzzing-parser-overflow-demo/actions/workflows/reproduce.yml/badge.svg)](https://github.com/StillOSdev/fuzzing-parser-overflow-demo/actions/workflows/reproduce.yml)
+
 A short, reproducible demonstration of finding and fixing a stack-buffer-overflow in a C binary parser using sanitizer-assisted fuzzing. Built recent (2026-11) with AI assistance; every step below runs on a stock Linux box with gcc, no special tooling.
 
 ## The target
